@@ -1,5 +1,3 @@
-mkdir -p .github/workflows
-cat << 'EOF' > .github/workflows/daily_xgae_pipeline.yml
 name: Daily NHL xG & GAE Refresh
 
 on:
