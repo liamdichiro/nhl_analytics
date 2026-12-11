@@ -1,0 +1,23 @@
+# Virtual environments & caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+catboost_info/
+.DS_Store
+
+# Ignore raw CSVs and heavy multi-season Parquets
+data/*
+!data/processed/
+data/processed/*
+
+# Allow ONLY the lightweight files Streamlit & GitHub Actions need
+!data/processed/player_gae_rankings.csv
+!data/processed/player_name_cache.json
+!data/processed/test_predictions.parquet
+
+models/*
+!models/xg_model.joblib
