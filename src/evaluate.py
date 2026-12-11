@@ -1,11 +1,56 @@
-import pandas as pd
+import json
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
-from src.config import GAE_RANKINGS_PATH, TEST_PREDICTIONS_PATH
+import pandas as pd
+import requests
+from src.config import GAE_RANKINGS_PATH, PROCESSED_DATA_DIR, TEST_PREDICTIONS_PATH
 
 # Minimum unblocked shots required to qualify for player leaderboards.
 # Set to 50 for the partial 2026 holdout sample (~39,992 shots) so high-volume
 # skaters qualify while filtering out small-sample noise from call-ups.
 MIN_SHOTS = 50
+NAME_CACHE_PATH = PROCESSED_DATA_DIR / "player_name_cache.json"
+
+
+def _fetch_nhl_player_name(player_id: int) -> tuple[int, str | None]:
+    """Fetches the official UTF-8 player name from the NHL Web API."""
+    url = f"https://api-web.nhle.com/v1/player/{player_id}/landing"
+    try:
+        resp = requests.get(url, timeout=5)
+        if resp.status_code == 200:
+            data = resp.json()
+            first = data.get("firstName", {}).get("default", "").strip()
+            last = data.get("lastName", {}).get("default", "").strip()
+            if first and last:
+                return player_id, f"{first} {last}"
+    except requests.RequestException:
+        pass
+    return player_id, None
+
+
+def restore_accented_names(df: pd.DataFrame) -> pd.DataFrame:
+    """Replaces stripped ASCII names in MoneyPuck logs with official NHL UTF-8 names."""
+    cache: dict[str, str] = {}
+    if NAME_CACHE_PATH.exists():
+        cache = json.loads(NAME_CACHE_PATH.read_text(encoding="utf-8"))
+
+    unique_ids = df["shooterPlayerId"].unique().tolist()
+    missing_ids = [pid for pid in unique_ids if str(pid) not in cache]
+
+    if missing_ids:
+        print(f"Fetching official NHL names for {len(missing_ids)} players (cached for future runs)...")
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            for pid, official_name in pool.map(_fetch_nhl_player_name, missing_ids):
+                if official_name:
+                    cache[str(pid)] = official_name
+
+        NAME_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        NAME_CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    df["shooterName"] = (
+        df["shooterPlayerId"].astype(str).map(cache).fillna(df["shooterName"])
+    )
+    return df
 
 
 def compute_player_gae(df: pd.DataFrame, min_shots: int = MIN_SHOTS) -> pd.DataFrame:
