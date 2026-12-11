@@ -2,15 +2,23 @@ import time
 import joblib
 import numpy as np
 import pandas as pd
-from catboost import CatBoostClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier as HGBClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from xgboost import XGBClassifier
 from src.config import FEATURES_PATH, MODELS_DIR, TEST_PREDICTIONS_PATH
+
+try:
+    from catboost import CatBoostClassifier
+except ImportError:
+    CatBoostClassifier = None
+
+try:
+    from xgboost import XGBClassifier
+except ImportError:
+    XGBClassifier = None
 
 # ---------------------------------------------------------------------------
 # Feature Definitions
@@ -70,7 +78,7 @@ def build_pipelines() -> dict[str, Pipeline]:
         ]
     )
 
-    return {
+    pipelines: dict[str, Pipeline] = {
         # Interpretable linear baseline to establish a minimum performance floor
         "LogReg": Pipeline(
             [
@@ -94,8 +102,11 @@ def build_pipelines() -> dict[str, Pipeline]:
                 ),
             ]
         ),
-        # Candidate 2: Depth-wise GBDT with row/column subsampling
-        "XGBoost": Pipeline(
+    }
+
+    # Candidate 2: Depth-wise GBDT with row/column subsampling (active when xgboost is installed)
+    if XGBClassifier is not None:
+        pipelines["XGBoost"] = Pipeline(
             [
                 ("prep", tree_preprocessor),
                 (
@@ -113,9 +124,11 @@ def build_pipelines() -> dict[str, Pipeline]:
                     ),
                 ),
             ]
-        ),
-        # Candidate 3: Symmetric (oblivious) trees with strong out-of-the-box calibration
-        "CatBoost": Pipeline(
+        )
+
+    # Candidate 3: Symmetric (oblivious) trees with strong out-of-the-box calibration
+    if CatBoostClassifier is not None:
+        pipelines["CatBoost"] = Pipeline(
             [
                 ("prep", tree_preprocessor),
                 (
@@ -130,8 +143,9 @@ def build_pipelines() -> dict[str, Pipeline]:
                     ),
                 ),
             ]
-        ),
-    }
+        )
+
+    return pipelines
 
 
 def main() -> None:
