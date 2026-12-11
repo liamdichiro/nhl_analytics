@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -12,18 +14,24 @@ MIN_SHOTS = 50
 NAME_CACHE_PATH = PROCESSED_DATA_DIR / "player_name_cache.json"
 
 
+NHL_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "application/json",
+}
+
+
 def _fetch_nhl_player_name(player_id: int) -> tuple[int, str | None]:
     """Fetches the official UTF-8 player name from the NHL Web API."""
     url = f"https://api-web.nhle.com/v1/player/{player_id}/landing"
     try:
-        resp = requests.get(url, timeout=5)
-        if resp.status_code == 200:
+        resp = requests.get(url, headers=NHL_HEADERS, timeout=8)
+        if resp.status_code == 200 and resp.text.strip():
             data = resp.json()
             first = data.get("firstName", {}).get("default", "").strip()
             last = data.get("lastName", {}).get("default", "").strip()
             if first and last:
                 return player_id, f"{first} {last}"
-    except requests.RequestException:
+    except (requests.RequestException, ValueError):
         pass
     return player_id, None
 
@@ -34,7 +42,9 @@ def restore_accented_names(df: pd.DataFrame) -> pd.DataFrame:
     if NAME_CACHE_PATH.exists():
         cache = json.loads(NAME_CACHE_PATH.read_text(encoding="utf-8"))
 
-    unique_ids = df["shooterPlayerId"].unique().tolist()
+    # Cast IDs to clean integers (e.g., 8482116, not 8482116.0) so NHL API URLs resolve
+    clean_ids = df["shooterPlayerId"].dropna().astype(int)
+    unique_ids = clean_ids.unique().tolist()
     missing_ids = [pid for pid in unique_ids if str(pid) not in cache]
 
     if missing_ids:
@@ -48,7 +58,7 @@ def restore_accented_names(df: pd.DataFrame) -> pd.DataFrame:
         NAME_CACHE_PATH.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
 
     df["shooterName"] = (
-        df["shooterPlayerId"].astype(str).map(cache).fillna(df["shooterName"])
+        df["shooterPlayerId"].astype(int).astype(str).map(cache).fillna(df["shooterName"])
     )
     return df
 
@@ -61,7 +71,6 @@ def compute_player_gae(df: pd.DataFrame, min_shots: int = MIN_SHOTS) -> pd.DataF
 
     # Map each shot to the actual 3-letter NHL team abbreviation (e.g., EDM, ANA, MTL)
     df["shooter_team"] = np.where(df["isHomeTeam"] == 1, df["homeTeamCode"], df["awayTeamCode"])
-
 
     player_stats = (
         df.groupby("shooterPlayerId", as_index=False)
@@ -78,6 +87,9 @@ def compute_player_gae(df: pd.DataFrame, min_shots: int = MIN_SHOTS) -> pd.DataF
 
     # Filter out low-sample shooters below the minimum shot threshold
     qualified = player_stats[player_stats["unblocked_shots"] >= min_shots].copy()
+
+    # Restore official NHL UTF-8 accented characters (e.g., Tim Stützle, Juraj Slafkovský)
+    qualified = restore_accented_names(qualified)
 
     # Core Goals Above Expected (GAE) and efficiency rate metrics
     qualified["gae"] = qualified["actual_goals"] - qualified["expected_goals"]
@@ -101,9 +113,9 @@ def main() -> None:
     season = int(test_df["season"].iloc[0])
     rankings = compute_player_gae(test_df, min_shots=MIN_SHOTS)
 
-    # 3. Export full qualified leaderboard to CSV
+    # 3. Export full qualified leaderboard to CSV (utf-8-sig preserves accents in Excel/Numbers)
     GAE_RANKINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    rankings.to_csv(GAE_RANKINGS_PATH, index=False)
+    rankings.to_csv(GAE_RANKINGS_PATH, index=False, encoding="utf-8-sig")
 
     display_cols = [
         "rank",
