@@ -11,7 +11,9 @@ RESULTS_DIR = PROJECT_ROOT / "results"
 CLEAN_SHOTS_PATH = PROCESSED_DATA_DIR / "shots_clean.parquet"
 FEATURES_PATH = PROCESSED_DATA_DIR / "features.parquet"
 TEST_PREDICTIONS_PATH = PROCESSED_DATA_DIR / "test_predictions.parquet"
-GAE_RANKINGS_PATH = RESULTS_DIR / "player_gae_rankings.csv"
+PLAYER_RANKINGS_PATH = RESULTS_DIR / "player_rankings.csv"
+GOALIE_RANKINGS_PATH = RESULTS_DIR / "goalie_rankings.csv"
+TEAM_RANKINGS_PATH = RESULTS_DIR / "team_rankings.csv"
 
 # NHL rink constants (in feet)
 GOAL_LINE_X = 89.0
@@ -48,6 +50,8 @@ RAW_COLUMNS = [
     "awayEmptyNet",
     "homeTeamGoals",
     "awayTeamGoals",
+    "goalieIdForShot",
+    "goalieNameForShot",
     "timeSinceLastEvent",
     "timeSinceFaceoff",
     "lastEventCategory",

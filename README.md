@@ -36,7 +36,7 @@ Raw goal totals and shooting percentages conflate sustainable finishing skill wi
    src/predict_daily.py     promotes lowest Log-Loss model & scores untouched 2026 holdout shots
                     │
                     ▼
-5. src/evaluate.py      ──► Aggregates GAE, GAE/100 shots, and Goals/xG ratio per skater;
+5. src/evaluate_gae.py   ──► Aggregates GAE, GAE/100 shots, and Goals/xG ratio per skater;
                     │       exports data/processed/player_gae_rankings.csv
                     ▼
 6. app.py               ──► Interactive Streamlit + Plotly dashboard (Leaderboard, Quadrant, Rink Map)

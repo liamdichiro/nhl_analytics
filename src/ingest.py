@@ -33,6 +33,10 @@ def load_and_clean_shots() -> pd.DataFrame:
         subset=["xCordAdjusted", "yCordAdjusted", "shotType", "shooterPlayerId"]
     )
     shots["shooterPlayerId"] = shots["shooterPlayerId"].astype(int)
+    
+    # Clean goalie ID if present (handle empty nets where goalieIdForShot might be NaN/0)
+    if "goalieIdForShot" in shots.columns:
+        shots["goalieIdForShot"] = pd.to_numeric(shots["goalieIdForShot"], errors="coerce")
 
     # 3. Mirror coordinates so all shots attack the +89 ft net
     needs_flip = shots["xCordAdjusted"] < 0
