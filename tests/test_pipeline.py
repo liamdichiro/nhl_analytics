@@ -90,3 +90,72 @@ def test_zero_time_since_last_event_no_inf():
 
     out = engineer_features(sample)
     assert np.isfinite(out["implied_puck_speed"]).all()
+
+
+def test_powerplay_tracking_strict_rule():
+    from src.evaluate_team import track_powerplay_goals
+
+    sample = pd.DataFrame(
+        {
+            "isHomeTeam": [1, 1, 1, 0],
+            # Shot 3: away team 5v4 with home penalty (homePenalty1TimeLeft = 30) -> away powerplay goal
+            "homeSkatersOnIce": [5, 6, 5, 4],
+            "awaySkatersOnIce": [4, 5, 5, 5],
+            "homeEmptyNet": [0, 1, 0, 0],
+            "awayEmptyNet": [0, 0, 0, 0],
+            "homePenalty1TimeLeft": [0, 0, 60, 30],
+            "awayPenalty1TimeLeft": [120, 0, 0, 0],
+            "goal": [1, 1, 1, 1],
+        }
+    )
+
+    out = track_powerplay_goals(sample)
+
+    # Shot 0: home 5v4 with away penalty (120s left) -> True powerplay goal
+    assert out.loc[0, "is_powerplay"] == 1
+    assert out.loc[0, "is_powerplay_goal"] == 1
+
+    # Shot 1: home 6v5 with empty net (awayEmptyNet=1) but NO penalty (awayPenalty1TimeLeft=0) -> NOT a powerplay goal
+    assert out.loc[1, "is_powerplay"] == 0
+    assert out.loc[1, "is_powerplay_goal"] == 0
+
+    # Shot 2: home 5v5 even strength with penalty -> NOT a powerplay goal (no man advantage)
+    assert out.loc[2, "is_powerplay"] == 0
+    assert out.loc[2, "is_powerplay_goal"] == 0
+
+    # Shot 3: away team 5v4 with home penalty (homePenalty1TimeLeft = 30) -> away powerplay goal
+    assert out.loc[3, "is_powerplay"] == 1
+    assert out.loc[3, "is_powerplay_goal"] == 1
+
+
+def test_missing_penalty_clocks_and_zero_shot_teams():
+    from src.evaluate_team import compute_pp_team_metrics
+
+    # Dataframe missing penalty clock columns entirely or with NaN values, plus a team with zero powerplay shots
+    sample = pd.DataFrame(
+        {
+            "season": [2026, 2026],
+            "game_id": [20001, 20001],
+            "isHomeTeam": [1, 1],
+            "homeTeamCode": ["BOS", "BOS"],
+            "awayTeamCode": ["MTL", "TOR"],
+            "homeSkatersOnIce": [5, 5],
+            "awaySkatersOnIce": [4, 5],
+            "homeEmptyNet": [0, 0],
+            "awayEmptyNet": [0, 0],
+            "goal": [1, 0],
+            "xg": [0.25, 0.10],
+            "is_empty_net": [0, 0],
+        }
+    )
+
+    pp_metrics = compute_pp_team_metrics(sample)
+
+    # Ensure all mentioned teams (BOS, MTL, TOR) are present in rankings despite zero-shot/missing penalty columns
+    assert "BOS" in pp_metrics["team"].values
+    assert "MTL" in pp_metrics["team"].values
+    assert "TOR" in pp_metrics["team"].values
+    
+    # TOR had 5v5 (no man advantage), so pp_shots_for should be 0
+    tor_row = pp_metrics[pp_metrics["team"] == "TOR"].iloc[0]
+    assert tor_row["pp_shots_for"] == 0

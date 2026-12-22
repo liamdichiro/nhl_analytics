@@ -1,10 +1,13 @@
+from __future__ import annotations
+
 import glob
 import pandas as pd
+
 from src.config import (
-    RAW_DATA_DIR,
-    PROCESSED_DATA_DIR,
     CLEAN_SHOTS_PATH,
+    PROCESSED_DATA_DIR,
     RAW_COLUMNS,
+    RAW_DATA_DIR,
     VALID_EVENTS,
 )
 
@@ -20,7 +23,7 @@ def load_and_clean_shots() -> pd.DataFrame:
     dfs = []
     for file_path in csv_files:
         print(f"Loading {file_path}...")
-        df = pd.read_csv(file_path, usecols=RAW_COLUMNS)
+        df = pd.read_csv(file_path, usecols=RAW_COLUMNS, low_memory=False)
         dfs.append(df)
 
     shots = pd.concat(dfs, ignore_index=True)
@@ -28,17 +31,28 @@ def load_and_clean_shots() -> pd.DataFrame:
     # 1. Keep strictly unblocked shot attempts (GOAL, SHOT, MISS)
     shots = shots[shots["event"].isin(VALID_EVENTS)].copy()
 
-    # 2. Drop rows missing essential coordinates, shot type, or shooter ID
-    shots = shots.dropna(
-        subset=["xCordAdjusted", "yCordAdjusted", "shotType", "shooterPlayerId"]
+    # 2. Normalize missing/blank shotType before filtering so goals aren't dropped
+    shots["shotType"] = (
+        shots["shotType"]
+        .fillna("UNKNOWN")
+        .astype(str)
+        .str.strip()
+        .replace("", "UNKNOWN")
     )
+
+    # 3. Drop rows missing essential coordinates or shooter ID
+    shots = shots.dropna(
+        subset=["xCordAdjusted", "yCordAdjusted", "shooterPlayerId"]
+    ).copy()
+    shots["shooterPlayerId"] = pd.to_numeric(shots["shooterPlayerId"], errors="coerce")
+    shots = shots.dropna(subset=["shooterPlayerId"]).copy()
     shots["shooterPlayerId"] = shots["shooterPlayerId"].astype(int)
-    
+
     # Clean goalie ID if present (handle empty nets where goalieIdForShot might be NaN/0)
     if "goalieIdForShot" in shots.columns:
         shots["goalieIdForShot"] = pd.to_numeric(shots["goalieIdForShot"], errors="coerce")
 
-    # 3. Mirror coordinates so all shots attack the +89 ft net
+    # 4. Mirror coordinates so all shots attack the +89 ft net
     needs_flip = shots["xCordAdjusted"] < 0
     shots["x_norm"] = shots["xCordAdjusted"].where(~needs_flip, -shots["xCordAdjusted"])
     shots["y_norm"] = shots["yCordAdjusted"].where(~needs_flip, -shots["yCordAdjusted"])
@@ -51,7 +65,7 @@ def load_and_clean_shots() -> pd.DataFrame:
         ~needs_flip, -shots["lastEventyCord_adjusted"]
     )
 
-    # 4. Sort chronologically for leak-free time-series cross-validation    
+    # 5. Sort chronologically for leak-free time-series cross-validation
     shots = shots.sort_values(
         by=["season", "game_id", "period", "time", "shotID"]
     ).reset_index(drop=True)

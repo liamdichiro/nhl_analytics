@@ -23,6 +23,12 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
 
     df["is_empty_net"] = np.where(is_home, df["awayEmptyNet"], df["homeEmptyNet"]).astype(int)
 
+    # Penalty time left metadata for strict power-play verification
+    home_pen = df["homePenalty1TimeLeft"] if "homePenalty1TimeLeft" in df.columns else 0.0
+    away_pen = df["awayPenalty1TimeLeft"] if "awayPenalty1TimeLeft" in df.columns else 0.0
+    df["shooting_pen_time"] = np.where(is_home, home_pen, away_pen)
+    df["defending_pen_time"] = np.where(is_home, away_pen, home_pen)
+
     # 3. Score state from shooter's perspective
     shooting_goals = np.where(is_home, df["homeTeamGoals"], df["awayTeamGoals"])
     defending_goals = np.where(is_home, df["awayTeamGoals"], df["homeTeamGoals"])

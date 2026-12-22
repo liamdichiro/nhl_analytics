@@ -14,6 +14,7 @@ TEST_PREDICTIONS_PATH = PROCESSED_DATA_DIR / "test_predictions.parquet"
 PLAYER_RANKINGS_PATH = RESULTS_DIR / "player_rankings.csv"
 GOALIE_RANKINGS_PATH = RESULTS_DIR / "goalie_rankings.csv"
 TEAM_RANKINGS_PATH = RESULTS_DIR / "team_rankings.csv"
+PP_TEAM_RANKINGS_PATH = RESULTS_DIR / "pp_team_rankings.csv"
 
 # NHL rink constants (in feet)
 GOAL_LINE_X = 89.0
@@ -57,4 +58,6 @@ RAW_COLUMNS = [
     "lastEventCategory",
     "lastEventxCord_adjusted",
     "lastEventyCord_adjusted",
+    "homePenalty1TimeLeft",
+    "awayPenalty1TimeLeft",
 ]

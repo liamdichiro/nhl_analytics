@@ -12,10 +12,16 @@ MIN_SHOTS = 25
 
 
 def compute_player_gae(df: pd.DataFrame, min_shots: int = MIN_SHOTS) -> pd.DataFrame:
-    """Aggregates shot-level actual goals and predicted xG to the player level."""
-    # Group strictly by shooterPlayerId so mid-season trades combine into one
-    # full-season total; preserve the player's latest name, position, and team(s).
+    """Aggregates shot-level actual goals and predicted xG to the player level.
+
+    Excludes empty-net shots (is_empty_net == 1) so skaters are not unfairly credited
+    with empty-net tap-ins or penalized.
+    """
     df = df.copy()
+
+    # Exclude empty-net shots
+    if "is_empty_net" in df.columns:
+        df = df[df["is_empty_net"] == 0].copy()
 
     # Map each shot to the actual 3-letter NHL team abbreviation (e.g., EDM, ANA, MTL)
     df["shooter_team"] = np.where(df["isHomeTeam"] == 1, df["homeTeamCode"], df["awayTeamCode"])
